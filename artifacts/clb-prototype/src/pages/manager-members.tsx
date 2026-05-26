@@ -9,7 +9,12 @@ import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
+import { MoreHorizontal, TrendingUp, UserMinus } from "lucide-react";
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   Active:         { label: "Hoạt động",     cls: "bg-green-100 text-green-800" },
@@ -25,10 +30,14 @@ const APP_STATUS_META: Record<string, { label: string; cls: string }> = {
   Rejected:  { label: "Đã từ chối",    cls: "bg-red-100 text-red-700" },
 };
 
+const ROLE_OPTIONS: Member['role'][] = ['Leader', 'Vice Leader', 'Core Team', 'Member'];
+
 type DialogState =
   | { type: 'approve'; member: Member }
   | { type: 'reject';  member: Member }
   | { type: 'renew';   member: Member }
+  | { type: 'promote'; member: Member }
+  | { type: 'remove';  member: Member }
   | { type: 'view-app'; app: RecruitmentApplication }
   | { type: 'approve-app'; app: RecruitmentApplication }
   | { type: 'reject-app'; app: RecruitmentApplication }
@@ -39,6 +48,7 @@ export default function ManagerMembers() {
   const { currentUser, acceptToClub, acceptUserToClub } = useRole();
   const {
     members, approveMember, rejectMember, renewMember,
+    promoteMember, removeMember,
     recruitmentApplications,
     approveRecruitmentApplication,
     rejectRecruitmentApplication,
@@ -51,6 +61,7 @@ export default function ManagerMembers() {
   const [appStatusFilter, setAppStatusFilter] = useState("Submitted");
   const [dialog, setDialog] = useState<DialogState>(null);
   const [rejectReason, setRejectReason] = useState("");
+  const [selectedRole, setSelectedRole] = useState<Member['role']>('Core Team');
 
   const pendingApps = currentUser?.pendingClubs?.map(clubId => ({
     id: `app-${clubId}`,
@@ -114,6 +125,26 @@ export default function ManagerMembers() {
     renewMember(dialog.member.id);
     setDialog(null);
     toast({ title: `Đã gia hạn thành viên "${dialog.member.name}"` });
+  }
+
+  function handlePromote() {
+    if (!dialog || dialog.type !== 'promote') return;
+    if (selectedRole === dialog.member.role) {
+      toast({ title: "Vai trò không thay đổi", variant: "destructive" }); return;
+    }
+    promoteMember(dialog.member.id, selectedRole);
+    toast({
+      title: `Đã thăng chức "${dialog.member.name}"`,
+      description: `Vai trò mới: ${selectedRole}`,
+    });
+    setDialog(null);
+  }
+
+  function handleRemove() {
+    if (!dialog || dialog.type !== 'remove') return;
+    removeMember(dialog.member.id);
+    toast({ title: `Đã xóa "${dialog.member.name}" khỏi câu lạc bộ` });
+    setDialog(null);
   }
 
   function handleApproveApp() {
@@ -257,9 +288,35 @@ export default function ManagerMembers() {
                           onClick={() => openDialog('renew', member as Member)}>Gia hạn</Button>
                       )}
                       {(member.status === 'Active' || member.status === 'Alumni') && (
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground">
-                          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
-                        </Button>
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0 text-muted-foreground">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end" className="w-48">
+                            {member.status === 'Active' && (
+                              <DropdownMenuItem
+                                className="gap-2 cursor-pointer"
+                                onClick={() => {
+                                  setSelectedRole(member.role as Member['role']);
+                                  setDialog({ type: 'promote', member: member as Member });
+                                }}
+                              >
+                                <TrendingUp className="w-4 h-4 text-blue-500" />
+                                Đề xuất thăng chức
+                              </DropdownMenuItem>
+                            )}
+                            {member.status === 'Active' && <DropdownMenuSeparator />}
+                            <DropdownMenuItem
+                              className="gap-2 cursor-pointer text-red-600 focus:text-red-600"
+                              onClick={() => setDialog({ type: 'remove', member: member as Member })}
+                            >
+                              <UserMinus className="w-4 h-4" />
+                              Xóa khỏi CLB
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       )}
                     </div>
                   </div>
@@ -352,7 +409,6 @@ export default function ManagerMembers() {
                     <span className={`text-xs px-2.5 py-1 rounded-full font-medium ${meta.cls}`}>{meta.label}</span>
                     {app.submittedAt && <span className="text-xs text-muted-foreground">Nộp ngày {app.submittedAt}</span>}
                   </div>
-
                   <div className="grid grid-cols-2 gap-3 text-sm">
                     <div><p className="text-xs text-muted-foreground mb-0.5">Họ và tên</p><p className="font-medium">{app.fullName}</p></div>
                     <div><p className="text-xs text-muted-foreground mb-0.5">MSSV</p><p className="font-medium">{app.studentId ?? '—'}</p></div>
@@ -360,7 +416,6 @@ export default function ManagerMembers() {
                     <div><p className="text-xs text-muted-foreground mb-0.5">Số điện thoại</p><p className="font-medium">{app.phone ?? '—'}</p></div>
                     <div className="col-span-2"><p className="text-xs text-muted-foreground mb-0.5">Email</p><p className="font-medium">{app.userEmail}</p></div>
                   </div>
-
                   <div>
                     <p className="text-xs text-muted-foreground mb-1">Kỹ năng / Kinh nghiệm</p>
                     <p className="text-sm bg-zinc-50 rounded-lg p-3 leading-relaxed">{app.skills || '—'}</p>
@@ -381,7 +436,6 @@ export default function ManagerMembers() {
                       <p className="text-sm text-red-700">{app.rejectionReason}</p>
                     </div>
                   )}
-
                   {app.status === 'Submitted' && (
                     <div className="flex gap-2 pt-2">
                       <Button variant="outline" className="flex-1 text-red-600 border-red-200 hover:bg-red-50"
@@ -486,6 +540,59 @@ export default function ManagerMembers() {
           <div className="flex gap-2 mt-4">
             <Button variant="outline" className="flex-1" onClick={() => setDialog(null)}>Hủy</Button>
             <Button className="flex-1 bg-orange-500 hover:bg-orange-600" onClick={handleRenew}>Xác nhận gia hạn</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Promote Dialog */}
+      <Dialog open={dialog?.type === 'promote'} onOpenChange={v => { if (!v) setDialog(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-blue-600 flex items-center gap-2">
+              <TrendingUp className="w-4 h-4" /> Đề xuất thăng chức
+            </DialogTitle>
+          </DialogHeader>
+          {dialog?.type === 'promote' && (
+            <div className="space-y-4 mt-2">
+              <div className="bg-zinc-50 rounded-lg p-3 text-sm">
+                <p className="text-muted-foreground text-xs mb-0.5">Thành viên</p>
+                <p className="font-semibold">{dialog.member.name}</p>
+                <p className="text-xs text-muted-foreground">Vai trò hiện tại: <strong>{dialog.member.role}</strong></p>
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-sm font-medium">Vai trò mới <span className="text-red-500">*</span></label>
+                <Select value={selectedRole} onValueChange={v => setSelectedRole(v as Member['role'])}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    {ROLE_OPTIONS.filter(r => r !== dialog.member.role).map(role => (
+                      <SelectItem key={role} value={role}>{role}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex gap-2 pt-1">
+                <Button variant="outline" className="flex-1" onClick={() => setDialog(null)}>Hủy</Button>
+                <Button className="flex-1 bg-blue-600 hover:bg-blue-700" onClick={handlePromote}>Xác nhận thăng chức</Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Remove Dialog */}
+      <Dialog open={dialog?.type === 'remove'} onOpenChange={v => { if (!v) setDialog(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-red-600 flex items-center gap-2">
+              <UserMinus className="w-4 h-4" /> Xóa khỏi CLB
+            </DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground mt-1">
+            Xóa <strong>"{dialog?.type === 'remove' ? dialog.member.name : ''}"</strong> khỏi câu lạc bộ? Hành động này không thể hoàn tác.
+          </p>
+          <div className="flex gap-2 mt-4">
+            <Button variant="outline" className="flex-1" onClick={() => setDialog(null)}>Hủy</Button>
+            <Button variant="destructive" className="flex-1" onClick={handleRemove}>Xác nhận xóa</Button>
           </div>
         </DialogContent>
       </Dialog>

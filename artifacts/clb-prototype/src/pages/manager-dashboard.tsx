@@ -1,13 +1,55 @@
+import { useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Users, Calendar as CalendarIcon, UserCheck, Activity } from "lucide-react";
-import { MEMBERS, EVENTS } from "@/data/mockData";
+import { useAppStore } from "@/hooks/use-app-store";
+import { RecruitmentApplication } from "@/data/mockData";
 import { Link } from "wouter";
+import { useToast } from "@/hooks/use-toast";
 
 export default function ManagerDashboard() {
-  const pendingMembers = MEMBERS.filter(m => m.status === 'Pending').length;
-  const activeMembers = MEMBERS.filter(m => m.status === 'Active').length;
-  const upcomingEvents = EVENTS.filter(e => e.status === 'upcoming' && e.clubId === '1').length; // Assuming managing club 1
+  const { toast } = useToast();
+  const {
+    members, proposals, recruitmentApplications,
+    approveRecruitmentApplication, rejectRecruitmentApplication,
+  } = useAppStore();
+
+  const [rejectDialog, setRejectDialog] = useState<{ app: RecruitmentApplication } | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+
+  const MY_CLUB_ID = '1';
+  const pendingApps = recruitmentApplications.filter(
+    a => a.status === 'Submitted' && a.clubId === MY_CLUB_ID
+  );
+  const activeMembers = members.filter(m => m.status === 'Active').length;
+  const now = new Date();
+  const upcomingEvents = proposals.filter(
+    p => p.clubId === MY_CLUB_ID &&
+    ['Approved', 'Pending PDP Approval', 'Draft'].includes(p.status) &&
+    new Date(p.startDate) >= now
+  ).length;
+
+  function handleApprove(app: RecruitmentApplication) {
+    approveRecruitmentApplication(app.id);
+    toast({
+      title: `Đã duyệt đơn của "${app.fullName}"`,
+      description: "Ứng viên đã được thêm vào danh sách thành viên.",
+    });
+  }
+
+  function handleReject() {
+    if (!rejectDialog) return;
+    if (!rejectReason.trim()) {
+      toast({ title: "Vui lòng nhập lý do từ chối", variant: "destructive" });
+      return;
+    }
+    rejectRecruitmentApplication(rejectDialog.app.id, rejectReason.trim());
+    toast({ title: `Đã từ chối đơn của "${rejectDialog.app.fullName}"`, description: `Lý do: ${rejectReason}` });
+    setRejectDialog(null);
+    setRejectReason("");
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-8 space-y-8">
@@ -32,13 +74,13 @@ export default function ManagerDashboard() {
             </div>
           </CardContent>
         </Card>
-        
+
         <Card className="border-l-4 border-l-amber-500">
           <CardContent className="p-6">
             <div className="flex justify-between items-center">
               <div>
                 <p className="text-sm font-medium text-muted-foreground mb-1">Đơn chờ duyệt</p>
-                <p className="text-3xl font-bold">{pendingMembers}</p>
+                <p className="text-3xl font-bold">{pendingApps.length}</p>
               </div>
               <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center">
                 <UserCheck className="w-6 h-6" />
@@ -110,30 +152,85 @@ export default function ManagerDashboard() {
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle>Đơn tham gia chờ duyệt</CardTitle>
+            {pendingApps.length > 0 && (
+              <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded-full font-medium">
+                {pendingApps.length} đơn
+              </span>
+            )}
           </CardHeader>
           <CardContent>
-            <div className="space-y-4">
-              {MEMBERS.filter(m => m.status === 'Pending').map(member => (
-                <div key={member.id} className="flex items-center justify-between p-3 border rounded-lg">
-                  <div>
-                    <p className="font-bold">{member.name}</p>
-                    <p className="text-xs text-muted-foreground">Đăng ký ngày: {member.joinDate}</p>
+            <div className="space-y-3">
+              {pendingApps.map(app => (
+                <div key={app.id} className="flex items-center justify-between p-3 border rounded-lg gap-3">
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-sm">{app.fullName}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {app.userEmail}{app.studentId ? ` · ${app.studentId}` : ''}
+                    </p>
+                    {app.submittedAt && (
+                      <p className="text-xs text-muted-foreground">Nộp: {app.submittedAt}</p>
+                    )}
                   </div>
-                  <div className="flex gap-2">
-                    <Button size="sm" variant="outline" className="text-red-600 border-red-200 hover:bg-red-50">Từ chối</Button>
-                    <Button size="sm" className="bg-green-600 hover:bg-green-700">Duyệt</Button>
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="text-red-600 border-red-200 hover:bg-red-50 h-8 text-xs"
+                      onClick={() => { setRejectReason(""); setRejectDialog({ app }); }}
+                    >
+                      Từ chối
+                    </Button>
+                    <Button
+                      size="sm"
+                      className="bg-green-600 hover:bg-green-700 h-8 text-xs"
+                      onClick={() => handleApprove(app)}
+                    >
+                      Duyệt
+                    </Button>
                   </div>
                 </div>
               ))}
-              {pendingMembers === 0 && (
-                <p className="text-center text-muted-foreground py-4">Không có đơn nào chờ duyệt</p>
+              {pendingApps.length === 0 && (
+                <p className="text-center text-muted-foreground py-4 text-sm">
+                  Không có đơn nào chờ duyệt
+                </p>
               )}
             </div>
           </CardContent>
         </Card>
       </div>
+
+      <Dialog open={!!rejectDialog} onOpenChange={v => { if (!v) { setRejectDialog(null); setRejectReason(""); } }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-red-600">Từ chối đơn ứng tuyển</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground mt-1">
+            Từ chối đơn của <strong>"{rejectDialog?.app.fullName}"</strong>.
+          </p>
+          <div className="space-y-1.5 mt-3">
+            <label className="text-sm font-medium">
+              Lý do từ chối <span className="text-red-500">*</span>
+            </label>
+            <Textarea
+              rows={3}
+              placeholder="Nhập lý do để thông báo cho ứng viên..."
+              value={rejectReason}
+              onChange={e => setRejectReason(e.target.value)}
+            />
+          </div>
+          <div className="flex gap-2 mt-4">
+            <Button variant="outline" className="flex-1" onClick={() => { setRejectDialog(null); setRejectReason(""); }}>
+              Hủy
+            </Button>
+            <Button variant="destructive" className="flex-1" onClick={handleReject}>
+              Xác nhận từ chối
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -106,6 +106,10 @@ interface AppState {
   approveSuccessionRequest: (id: string) => void;
   rejectSuccessionRequest: (id: string) => void;
 
+  updateProposal: (id: string, updates: Partial<Pick<EventProposal, 'title' | 'description' | 'budget' | 'location' | 'startDate' | 'endDate' | 'capacity'>>) => void;
+  promoteMember: (id: string, newRole: Member['role']) => void;
+  removeMember: (id: string) => void;
+
   addSemester: (sem: Omit<Semester, 'id' | 'memberStats'>) => void;
   closeSemester: (id: string) => void;
 
@@ -346,6 +350,18 @@ export const useAppStore = create<AppState>()(
 
       rejectSuccessionRequest: (id) => set(s => ({
         successionRequests: s.successionRequests.map(r => r.id === id ? { ...r, status: 'Rejected' as const } : r),
+      })),
+
+      updateProposal: (id, updates) => set(s => ({
+        proposals: s.proposals.map(p => p.id === id ? { ...p, ...updates } : p),
+      })),
+
+      promoteMember: (id, newRole) => set(s => ({
+        members: s.members.map(m => m.id === id ? { ...m, role: newRole } : m),
+      })),
+
+      removeMember: (id) => set(s => ({
+        members: s.members.filter(m => m.id !== id),
       })),
 
       addSemester: (sem) => {
