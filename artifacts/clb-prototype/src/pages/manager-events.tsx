@@ -52,17 +52,16 @@ export default function ManagerEvents() {
   const [pcCorrectedPoints, setPcCorrectedPoints] = useState("");
   const [pcReason, setPcReason] = useState("");
 
-  const now = new Date();
   const clubProposals = proposals.filter(p => p.clubId === MY_CLUB_ID);
 
+  const ENDED_STATUSES: string[] = ['Closed', 'Post-Event Reported', 'Cancelled'];
+
   const upcomingProposals = clubProposals.filter(p =>
-    !['Closed', 'Post-Event Reported', 'Cancelled'].includes(p.status) &&
-    new Date(p.startDate) >= now
+    !ENDED_STATUSES.includes(p.status)
   );
 
   const pastProposals = clubProposals.filter(p =>
-    ['Closed', 'Post-Event Reported', 'Cancelled'].includes(p.status) ||
-    new Date(p.startDate) < now
+    ENDED_STATUSES.includes(p.status)
   );
 
   function openEdit(proposal: EventProposal) {
