@@ -49,6 +49,7 @@ import IcpdpGovernance from "@/pages/icpdp-governance";
 import AlumniDirectory from "@/pages/alumni-directory";
 import AlumniMentorship from "@/pages/alumni-mentorship";
 import AlumniProfileEdit from "@/pages/alumni-profile-edit";
+import AlumniAiChat from "@/pages/alumni-ai-chat";
 
 const queryClient = new QueryClient();
 
@@ -105,6 +106,7 @@ function Router() {
       <Route path="/alumni/directory" component={AlumniDirectory} />
       <Route path="/alumni/mentorship" component={AlumniMentorship} />
       <Route path="/alumni/profile" component={AlumniProfileEdit} />
+      <Route path="/alumni/ai-chat" component={AlumniAiChat} />
 
       <Route component={NotFound} />
     </Switch>

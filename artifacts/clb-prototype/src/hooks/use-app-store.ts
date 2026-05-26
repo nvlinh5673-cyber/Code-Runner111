@@ -184,6 +184,8 @@ interface AppState {
   addSemester: (sem: Omit<Semester, 'id' | 'memberStats'>) => void;
   closeSemester: (id: string) => void;
 
+  addAiAuditLog: (log: Omit<AIChatAuditLog, 'id'>) => void;
+
   recruitmentApplications: RecruitmentApplication[];
   saveApplicationDraft: (data: Omit<RecruitmentApplication, 'id' | 'createdAt' | 'status' | 'submittedAt'> & { existingId?: string }) => string;
   submitRecruitmentApplication: (id: string) => void;
@@ -199,7 +201,7 @@ export const useAppStore = create<AppState>()(
       members: MEMBERS,
       recruitmentApplications: RECRUITMENT_APPLICATIONS,
       proposals: EVENT_PROPOSALS,
-      knowledgeDocs: KNOWLEDGE_DOCS.map(d => ({ ...d, aiStatus: d.isPublic ? 'pending' as const : 'internal' as const })),
+      knowledgeDocs: KNOWLEDGE_DOCS,
       systemConfigs: INITIAL_CONFIGS,
       configHistory: [],
       aiAuditLogs: AI_AUDIT_LOG,
@@ -536,6 +538,10 @@ export const useAppStore = create<AppState>()(
         semesters: s.semesters.map(sem => sem.id === id ? { ...sem, status: 'frozen' as const } : sem),
       })),
 
+      addAiAuditLog: (log) => set(s => ({
+        aiAuditLogs: [{ ...log, id: `al-${Date.now()}` }, ...s.aiAuditLogs],
+      })),
+
       saveApplicationDraft: (data) => {
         const { recruitmentApplications } = get();
         if (data.existingId) {
@@ -623,6 +629,7 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'clb-app-store',
+      version: 2,
     }
   )
 );
