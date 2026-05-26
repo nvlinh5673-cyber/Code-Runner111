@@ -44,8 +44,9 @@ export default function IcpdpEvents() {
 
   function handleConfirm() {
     if (!selected || !actionType) return;
-    if ((actionType === 'reject' || actionType === 'cancel') && feedback.trim().length < 10) {
-      toast({ title: "Phản hồi phải ít nhất 10 ký tự", variant: "destructive" }); return;
+    const minLen = actionType === 'cancel' ? 20 : 10;
+    if ((actionType === 'reject' || actionType === 'cancel') && feedback.trim().length < minLen) {
+      toast({ title: `${actionType === 'cancel' ? 'Lý do hủy' : 'Phản hồi'} phải ít nhất ${minLen} ký tự`, variant: "destructive" }); return;
     }
     if (actionType === 'approve')  approveProposal(selected.id);
     if (actionType === 'reject')   rejectProposal(selected.id, feedback);

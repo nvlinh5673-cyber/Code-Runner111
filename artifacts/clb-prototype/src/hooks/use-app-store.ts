@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
+  CLUBS, Club,
   MEMBERS, Member,
   EVENT_PROPOSALS, EventProposal, ProposalStatus,
   KNOWLEDGE_DOCS, KnowledgeDocument,
@@ -12,6 +13,64 @@ import {
   SEMESTERS, Semester,
   RECRUITMENT_APPLICATIONS, RecruitmentApplication, ApplicationStatus,
 } from '@/data/mockData';
+
+export type ClubStatus = 'pending_approval' | 'active' | 'suspended' | 'dissolved';
+
+export interface StoreClub extends Club {
+  status: ClubStatus;
+  foundedDate?: string;
+  leaderName?: string;
+  dissolvedDate?: string;
+  dissolvedReason?: string;
+}
+
+export interface LeaderSuccessionCase {
+  id: string;
+  clubId: string;
+  clubName: string;
+  reason: 'suspended' | 'expelled' | 'resigned' | 'graduated';
+  formerLeaderName: string;
+  viceCandidateName: string;
+  viceCandidateId: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAt: string;
+  deadline: string;
+  resolvedAt?: string;
+}
+
+const INITIAL_CLUBS: StoreClub[] = [
+  ...CLUBS.map((c, i) => ({
+    ...c,
+    status: i === 5 ? 'suspended' : 'active',
+  } as StoreClub)),
+  {
+    id: 'club-pending-1',
+    name: 'CLB Robotics FPT',
+    category: 'Kỹ thuật',
+    description: 'Câu lạc bộ Robotics dành cho sinh viên yêu thích lập trình robot và tự động hóa.',
+    memberCount: 0,
+    recruiting: false,
+    logo: 'https://api.dicebear.com/7.x/shapes/svg?seed=robotics',
+    status: 'pending_approval',
+    foundedDate: new Date().toISOString().slice(0, 10),
+    leaderName: 'Lê Văn Khoa',
+  },
+];
+
+const INITIAL_LEADER_SUCCESSION: LeaderSuccessionCase[] = [
+  {
+    id: 'lsc-001',
+    clubId: '2',
+    clubName: 'FPTU Music Club',
+    reason: 'suspended',
+    formerLeaderName: 'Ngô Thị Hương',
+    viceCandidateName: 'Phạm Minh Tuấn',
+    viceCandidateId: 'mem-vl-001',
+    status: 'Pending',
+    createdAt: new Date(Date.now() - 6 * 3600 * 1000).toISOString(),
+    deadline: new Date(Date.now() + 66 * 3600 * 1000).toISOString(),
+  },
+];
 
 export interface SystemConfig {
   key: string;
@@ -53,6 +112,7 @@ const INITIAL_CONFIGS: SystemConfig[] = [
 ];
 
 interface AppState {
+  clubs: StoreClub[];
   members: Member[];
   proposals: EventProposal[];
   knowledgeDocs: KnowledgeDocument[];
@@ -64,7 +124,18 @@ interface AppState {
   pointCorrectionRequests: PointCorrectionRequest[];
   closedEditRequests: ClosedEditRequest[];
   successionRequests: SuccessionRequest[];
+  leaderSuccessionCases: LeaderSuccessionCase[];
   semesters: Semester[];
+
+  addClub: (club: Omit<StoreClub, 'id' | 'status' | 'memberCount'>) => void;
+  approveClub: (id: string) => void;
+  suspendClub: (id: string) => void;
+  activateClub: (id: string) => void;
+  dissolveClub: (id: string, reason: string) => void;
+
+  addLeaderSuccessionCase: (c: Omit<LeaderSuccessionCase, 'id' | 'status' | 'createdAt' | 'deadline'>) => void;
+  resolveLeaderSuccession: (id: string, action: 'approve' | 'reject') => void;
+  icpdpDesignateViceLeader: (caseId: string, candidateName: string, candidateId: string) => void;
 
   approveMember: (id: string) => void;
   rejectMember: (id: string, reason: string) => void;
@@ -124,6 +195,7 @@ interface AppState {
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
+      clubs: INITIAL_CLUBS,
       members: MEMBERS,
       recruitmentApplications: RECRUITMENT_APPLICATIONS,
       proposals: EVENT_PROPOSALS,
@@ -136,7 +208,94 @@ export const useAppStore = create<AppState>()(
       pointCorrectionRequests: POINT_CORRECTION_REQUESTS,
       closedEditRequests: CLOSED_EDIT_REQUESTS,
       successionRequests: SUCCESSION_REQUESTS,
+      leaderSuccessionCases: INITIAL_LEADER_SUCCESSION,
       semesters: SEMESTERS,
+
+      addClub: (club) => set(s => ({
+        clubs: [...s.clubs, {
+          ...club,
+          id: `club-${Date.now()}`,
+          status: 'pending_approval' as ClubStatus,
+          memberCount: 0,
+        }],
+      })),
+
+      approveClub: (id) => set(s => ({
+        clubs: s.clubs.map(c => c.id === id ? { ...c, status: 'active' as ClubStatus } : c),
+      })),
+
+      suspendClub: (id) => set(s => ({
+        clubs: s.clubs.map(c => c.id === id ? { ...c, status: 'suspended' as ClubStatus } : c),
+      })),
+
+      activateClub: (id) => set(s => ({
+        clubs: s.clubs.map(c => c.id === id ? { ...c, status: 'active' as ClubStatus } : c),
+      })),
+
+      dissolveClub: (id, reason) => set(s => {
+        const club = s.clubs.find(c => c.id === id);
+        if (!club) return s;
+        return {
+          clubs: s.clubs.map(c => c.id === id
+            ? { ...c, status: 'dissolved' as ClubStatus, dissolvedDate: new Date().toISOString().slice(0, 10), dissolvedReason: reason }
+            : c),
+          knowledgeDocs: s.knowledgeDocs.map(d => d.clubId === id ? { ...d, aiStatus: 'internal' as const, isPublic: false } : d),
+          members: s.members.map(m => ({ ...m, status: 'Alumni' as const })),
+          proposals: s.proposals.map(p =>
+            p.clubId === id && ['Pending PDP Approval', 'Draft', 'Approved'].includes(p.status)
+              ? { ...p, status: 'Cancelled' as ProposalStatus, cancellationReason: `CLB giải thể: ${reason}` }
+              : p
+          ),
+        };
+      }),
+
+      addLeaderSuccessionCase: (c) => set(s => ({
+        leaderSuccessionCases: [{
+          ...c,
+          id: `lsc-${Date.now()}`,
+          status: 'Pending' as const,
+          createdAt: new Date().toISOString(),
+          deadline: new Date(Date.now() + 72 * 3600 * 1000).toISOString(),
+        }, ...s.leaderSuccessionCases],
+      })),
+
+      resolveLeaderSuccession: (id, action) => set(s => ({
+        leaderSuccessionCases: s.leaderSuccessionCases.map(c =>
+          c.id === id
+            ? { ...c, status: action === 'approve' ? 'Approved' as const : 'Rejected' as const, resolvedAt: new Date().toISOString() }
+            : c
+        ),
+        members: action === 'approve'
+          ? s.members.map(m => {
+            const cas = s.leaderSuccessionCases.find(c => c.id === id);
+            if (!cas) return m;
+            if (m.role === 'Leader') return { ...m, role: 'Member' as const };
+            if (m.id === cas.viceCandidateId) return { ...m, role: 'Leader' as const };
+            return m;
+          })
+          : s.members,
+      })),
+
+      icpdpDesignateViceLeader: (caseId, candidateName, candidateId) => set(s => ({
+        leaderSuccessionCases: s.leaderSuccessionCases.map(c =>
+          c.id === caseId
+            ? { ...c, viceCandidateName: candidateName, viceCandidateId: candidateId }
+            : c
+        ),
+        successionRequests: [...s.successionRequests, {
+          id: `sr-${Date.now()}`,
+          clubId: s.leaderSuccessionCases.find(c => c.id === caseId)?.clubId ?? '',
+          clubName: s.leaderSuccessionCases.find(c => c.id === caseId)?.clubName ?? '',
+          type: 'vice_leader' as const,
+          candidateId,
+          candidateName,
+          nominatedBy: 'IC-PDP (chủ động chỉ định)',
+          reason: 'Leader không đề xuất trong 24h — IC-PDP chủ động chỉ định theo BR-G04',
+          status: 'Approved' as const,
+          createdAt: new Date().toISOString(),
+          deadline: new Date(Date.now() + 48 * 3600 * 1000).toISOString(),
+        }],
+      })),
 
       approveMember: (id) => set(s => ({
         members: s.members.map(m => m.id === id ? { ...m, status: 'Active' as const } : m),
